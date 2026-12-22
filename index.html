@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="pillowfort:mobile-ready" content="any">
+  <title>Baguette &amp; Bark</title>
+  <script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+      "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+    }
+  }
+  </script>
+  <style>
+    @font-face {
+      font-family: 'LilitaOne';
+      src: url('assets/fonts/LilitaOne-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'VarelaRound';
+      src: url('assets/fonts/VarelaRound-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #141824;
+      font-family: 'VarelaRound', system-ui, sans-serif;
+      color: #fff8eb;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+    }
+
+    /* HUD Root */
+    #ui-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+      z-index: 10;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .hud-panel {
+      background: rgba(18, 22, 34, 0.78);
+      border: 2px solid rgba(255, 206, 118, 0.45);
+      border-radius: 14px;
+      padding: 10px 14px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-left {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 220px;
+      max-width: 300px;
+    }
+
+    .health-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .hud-label {
+      font-family: 'LilitaOne', sans-serif;
+      letter-spacing: 0.5px;
+      font-size: 16px;
+      color: #ffd479;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+    }
+
+    .hp-bar-outer {
+      flex: 1;
+      height: 16px;
+      background: rgba(0, 0, 0, 0.55);
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .hp-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #ff595e, #ff9f43 55%, #4cd964);
+      border-radius: 999px;
+      transition: width 0.15s ease-out;
+    }
+
+    .status-badges {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+    }
+
+    .badge-cure {
+      background: rgba(16, 185, 155, 0.24);
+      border-color: #2ee6c5;
+      color: #a8fff0;
+    }
+
+    .badge-flour {
+      background: rgba(248, 244, 232, 0.2);
+      border-color: #f5ebd6;
+      color: #fffaf0;
+    }
+
+    .badge-baguette {
+      background: rgba(235, 162, 52, 0.26);
+      border-color: #ffbd4a;
+      color: #ffe2a8;
+    }
+
+    .hud-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .objective-pill {
+      background: rgba(18, 22, 34, 0.8);
+      border: 2px solid rgba(255, 206, 118, 0.5);
+      border-radius: 999px;
+      padding: 7px 18px;
+      font-size: 15px;
+      text-align: center;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+    }
+
+    .objective-pill strong {
+      color: #ffd479;
+      font-family: 'LilitaOne', sans-serif;
+      font-weight: 400;
+      letter-spacing: 0.4px;
+      margin-right: 6px;
+    }
+
+    .alert-banner {
+      background: linear-gradient(90deg, rgba(210, 38, 48, 0.92), rgba(235, 94, 40, 0.92));
+      border: 2px solid #ffd479;
+      border-radius: 12px;
+      padding: 8px 18px;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 18px;
+      letter-spacing: 0.6px;
+      color: #fff;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
+      box-shadow: 0 6px 18px rgba(210, 38, 48, 0.45);
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .alert-banner.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .hud-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 206, 118, 0.55);
+      background: rgba(18, 22, 34, 0.82);
+      color: #fff8eb;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 15px;
+      letter-spacing: 0.4px;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .icon-btn:hover, .icon-btn:focus-visible {
+      background: rgba(255, 189, 74, 0.26);
+      transform: translateY(-1px);
+      outline: none;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.96);
+    }
+
+    .hud-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .context-prompt {
+      background: rgba(20, 26, 40, 0.88);
+      border: 2px solid #4be8c8;
+      border-radius: 999px;
+      padding: 9px 20px;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 18px;
+      letter-spacing: 0.5px;
+      color: #e6fff9;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .context-prompt.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 14px;
+      background: rgba(16, 20, 32, 0.72);
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      padding: 7px 14px;
+      font-size: 13px;
+      color: #e8e2d5;
+    }
+
+    .controls-bar kbd {
+      background: rgba(255, 212, 121, 0.2);
+      border: 1px solid rgba(255, 212, 121, 0.55);
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-family: 'LilitaOne', sans-serif;
+      color: #ffd479;
+      margin-right: 4px;
+    }
+
+    /* Fullscreen Overlays (Title, Pause, Game Over, Victory, Transition) */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 25;
+      pointer-events: auto;
+      background: radial-gradient(circle at 50% 42%, rgba(20, 26, 44, 0.36), rgba(10, 12, 20, 0.78));
+      transition: opacity 0.25s ease;
+    }
+
+    .overlay.hidden {
+      display: none;
+      pointer-events: none;
+    }
+
+    .overlay-card {
+      max-width: 520px;
+      width: 100%;
+      background: linear-gradient(165deg, rgba(28, 33, 52, 0.92), rgba(18, 20, 32, 0.95));
+      border: 3px solid #f4b956;
+      border-radius: 22px;
+      padding: 28px 28px 24px;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    }
+
+    .game-title {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(38px, 6vw, 56px);
+      line-height: 1.02;
+      color: #ffcf6e;
+      text-shadow: 0 4px 0 #8a3619, 0 8px 20px rgba(0, 0, 0, 0.65);
+      margin-bottom: 8px;
+      letter-spacing: 1px;
+    }
+
+    .game-subtitle {
+      font-size: 16px;
+      color: #d8e2f0;
+      margin-bottom: 18px;
+      line-height: 1.45;
+    }
+
+    .feature-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+
+    .feature-chip {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 212, 121, 0.35);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 13px;
+      color: #ffebc2;
+    }
+
+    .primary-btn {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 52px;
+      min-width: 200px;
+      padding: 12px 32px;
+      border-radius: 14px;
+      border: 3px solid #fff2cf;
+      background: linear-gradient(180deg, #ff9f38, #d94c26);
+      color: #fff;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 24px;
+      letter-spacing: 0.8px;
+      text-shadow: 0 2px 3px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 6px 0 #7e2510, 0 12px 24px rgba(0, 0, 0, 0.45);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .primary-btn:hover, .primary-btn:focus-visible {
+      filter: brightness(1.08);
+      transform: translateY(-2px);
+      outline: none;
+    }
+
+    .primary-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 #7e2510;
+    }
+
+    .primary-btn[data-gate="loading"] {
+      opacity: 0.7;
+      cursor: wait;
+    }
+
+    .secondary-btn {
+      cursor: pointer;
+      min-height: 46px;
+      padding: 10px 22px;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 206, 118, 0.55);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff8eb;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 18px;
+      margin-left: 10px;
+    }
+
+    .btn-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 16px 0 20px;
+    }
+
+    .stat-box {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1.5px solid rgba(255, 212, 121, 0.3);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .stat-val {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 26px;
+      color: #ffd479;
+    }
+
+    .stat-lbl {
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+
+    /* Mobile / coarse pointer adjustments */
+    @media (max-width: 760px) {
+      .hud-left {
+        min-width: 170px;
+      }
+      .hud-panel {
+        padding: 8px 10px;
+      }
+      .controls-bar {
+        display: none;
+      }
+      .objective-pill {
+        font-size: 14px;
+        padding: 6px 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Active Gameplay HUD -->
+  <div id="ui-layer" style="display:none;">
+    <div class="hud-top">
+      <div class="hud-panel hud-left">
+        <div class="health-row">
+          <span class="hud-label">HP</span>
+          <div class="hp-bar-outer">
+            <div id="hp-fill" class="hp-bar-fill"></div>
+          </div>
+          <span id="hp-text" class="hud-label">100</span>
+        </div>
+        <div class="status-badges">
+          <span class="badge badge-cure" id="cure-badge">Cure Vial</span>
+          <span class="badge badge-flour" id="flour-badge">Flour: 2</span>
+          <span class="badge" id="supply-badge">Scraps: 0/2</span>
+          <span class="badge badge-baguette" id="baguette-badge" style="display:none;">Stale Baguette</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="objective-pill" class="objective-pill">
+          <strong id="level-tag">LVL 1: PARIS SEWERS</strong>
+          <span id="objective-text">Reach the cafe pipe ladder</span>
+        </div>
+        <div id="alert-banner" class="alert-banner">WAVE SIREN: Horde incoming!</div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-craft" class="icon-btn" style="display:none;" title="Craft Flour Pack (C)">Craft (C)</button>
+        <button id="btn-mute" class="icon-btn" title="Mute Audio">SFX On</button>
+        <button id="btn-pause" class="icon-btn" title="Pause (P)">Pause</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div id="context-prompt" class="context-prompt"></div>
+      <div id="controls-bar" class="controls-bar">
+        <span><kbd>WASD</kbd>Move</span>
+        <span><kbd>Space</kbd>Jump</span>
+        <span><kbd>Shift</kbd>Dodge</span>
+        <span><kbd>E</kbd>Biscuit Fetch</span>
+        <span><kbd>Q/F</kbd>Flour Pack</span>
+        <span><kbd>C</kbd>Craft</span>
+        <span id="ctrl-baguette" style="display:none;"><kbd>Click/J</kbd>Baguette Whack</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Title Screen Overlay -->
+  <div id="overlay-title" class="overlay">
+    <div class="overlay-card">
+      <h1 class="game-title">Baguette &amp; Bark</h1>
+      <p class="game-subtitle">
+        Race across post-apocalyptic Paris with your loyal dog <strong>Biscuit</strong> to deliver the last Cure Vial to the Doctor.
+      </p>
+      <div class="feature-strip">
+        <span class="feature-chip">Fetch across gaps with Biscuit</span>
+        <span class="feature-chip">Blind zombies with Flour Packs</span>
+        <span class="feature-chip">Wield a Stale Baguette in Level 2</span>
+      </div>
+      <button id="btn-start" class="primary-btn" data-gate="loading">Loading...</button>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="overlay-pause" class="overlay hidden">
+    <div class="overlay-card">
+      <h2 class="game-title" style="font-size:40px;">Paused</h2>
+      <p class="game-subtitle">Take a breather — Biscuit is keeping watch.</p>
+      <div class="btn-row">
+        <button id="btn-resume" class="primary-btn">Resume</button>
+        <button id="btn-restart-pause" class="secondary-btn">Restart</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Level Transition Overlay -->
+  <div id="overlay-transition" class="overlay hidden">
+    <div class="overlay-card">
+      <h2 class="game-title" style="font-size:38px;">Level 1 Clear!</h2>
+      <p class="game-subtitle">
+        You and Biscuit climbed out of the Paris Sewers into the ruined Bistro Pipes! Grab the rock-hard <strong>Stale Baguette</strong> and fight your way to the Doctor.
+      </p>
+      <button id="btn-next-level" class="primary-btn">Enter Level 2</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="overlay-gameover" class="overlay hidden">
+    <div class="overlay-card">
+      <h2 class="game-title" style="font-size:42px; color:#ff746c;">Overrun!</h2>
+      <p class="game-subtitle">The infected horde stopped the delivery — try again and keep that Cure Vial moving!</p>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div id="go-score" class="stat-val">0</div>
+          <div class="stat-lbl">Score</div>
+        </div>
+        <div class="stat-box">
+          <div id="go-level" class="stat-val">1</div>
+          <div class="stat-lbl">Level Reached</div>
+        </div>
+      </div>
+      <button id="btn-retry" class="primary-btn">Try Again</button>
+    </div>
+  </div>
+
+  <!-- Victory Overlay -->
+  <div id="overlay-victory" class="overlay hidden">
+    <div class="overlay-card">
+      <h2 class="game-title" style="font-size:42px; color:#5cf2c8;">Cure Delivered!</h2>
+      <p class="game-subtitle">
+        The Doctor received the Cure Vial! Paris has hope again — and Biscuit earned a mountain of croissants.
+      </p>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div id="vic-score" class="stat-val">0</div>
+          <div class="stat-lbl">Final Score</div>
+        </div>
+        <div class="stat-box">
+          <div id="vic-croissants" class="stat-val">0</div>
+          <div class="stat-lbl">Croissants Collected</div>
+        </div>
+      </div>
+      <button id="btn-play-again" class="primary-btn">Play Again</button>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>
